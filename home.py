@@ -4,9 +4,14 @@ import pandas as pd
 import matplotlib.pyplot as plt
 import plotly.express as px
 
+import streamlit as st
+import pandas as pd
+import plotly.express as px
+
 st.set_page_config(
     page_title="Health & Welfare Dashboard",
     page_icon="🏥",
+    layout="wide"
 )
 
 st.title("🏥 Health & Welfare Analysis")
@@ -27,32 +32,143 @@ c2.metric("📍 Punjab Districts", districts)
 c3.metric("👥 Rural Records", len(df[df["region"] == "Rural"]))
 c4.metric("🏙️ Urban Records", len(df[df["region"] == "Urban"]))
 
+st.info("""
+**About the Data Coverage**
+
+This is an educational and practice-based project. The datasets currently
+cover a selected number of Indian states and regions. The displayed counts
+represent the records available in the datasets used for this analysis,
+not the complete coverage of India. The dashboard is intended for learning,
+exploration and visualization of healthcare patterns.
+""")
+
 st.divider()
 
 st.header("📊 Health Indicator Overview")
 
-indicator = st.selectbox("Choose an indicator",[
-        "diabetes_prevalence",
-        "hypertension_prevalence",
-        "obesity_prevalence",
-        "anemia_women_prevalence",
-        "tb_incidence_per_lakh",
-        "infant_mortality_rate",
-        "sanitation_access_pct",
-        "healthcare_access_index"
+indicator_info = {
+    "diabetes_prevalence": ("Diabetes Prevalence", "%"),
+    "hypertension_prevalence": ("Hypertension Prevalence", "%"),
+    "obesity_prevalence": ("Obesity Prevalence", "%"),
+    "anemia_women_prevalence": ("Anemia Among Women", "%"),
+    "tb_incidence_per_lakh": ("TB Incidence", "cases per lakh population"),
+    "infant_mortality_rate": ("Infant Mortality Rate", "deaths per 1,000 live births"),
+    "sanitation_access_pct": ("Sanitation Access", "%"),
+    "healthcare_access_index": ("Healthcare Access Index", "index score")
+}
+
+indicator = st.selectbox(
+    "Choose a health indicator",
+    list(indicator_info.keys()),
+    format_func=lambda x: indicator_info[x][0]
+)
+
+indicator_name, unit = indicator_info[indicator]
+
+summary = (
+    df.groupby("state")[indicator]
+    .mean()
+    .reset_index()
+    .sort_values(by=indicator, ascending=False)
+)
+
+st.caption(f"Values represent the mean {indicator_name.lower()} for each state. Unit: {unit}.")
+
+fig = px.bar(
+    summary.head(10),
+    x=indicator,
+    y="state",
+    orientation="h",
+    text=indicator,
+    title=f"Top 10 States — Mean {indicator_name}"
+)
+
+fig.update_traces(
+    texttemplate="%{text:.2f}",
+    textposition="outside",
+    hovertemplate="State: %{y}<br>Mean value: %{x:.2f} " + unit + "<extra></extra>"
+)
+
+fig.update_layout(
+    yaxis_title="State / UT",
+    xaxis_title=f"Mean {indicator_name} ({unit})",
+    yaxis=dict(autorange="reversed")
+)
+
+st.plotly_chart(fig, use_container_width=True)
+
+st.divider()
+
+st.header("🌳 Health Indicator Distribution")
+
+st.write(
+    "The Treemap displays the distribution of the selected health indicator "
+    "across states. Larger blocks represent higher mean values."
+)
+
+fig_tree = px.treemap(
+    summary,
+    path=["state"],
+    values=indicator,
+    color=indicator,
+    color_continuous_scale="Reds",
+    title=f"State-wise Distribution of Mean {indicator_name}"
+)
+
+fig_tree.update_traces(
+    hovertemplate="State: %{label}<br>Mean value: %{value:.2f} " + unit + "<extra></extra>"
+)
+
+st.plotly_chart(fig_tree, use_container_width=True)
+
+st.divider()
+
+st.header("🫧 Health Indicator Relationship")
+
+st.write(
+    "This interactive chart compares diabetes and hypertension prevalence "
+    "across states. Each bubble represents a state, and its size represents "
+    "obesity prevalence."
+)
+
+bubble_data = (
+    df.groupby("state")[
+        [
+            "diabetes_prevalence",
+            "hypertension_prevalence",
+            "obesity_prevalence"
+        ]
     ]
+    .mean()
+    .reset_index()
 )
 
-summary = (df.groupby("state")[indicator].mean().sort_values(ascending=False).head(10).reset_index())
-
-fig = px.bar(summary,x=indicator,y="state",orientation="h",title=f"Top 10 States — {indicator}",text=indicator)
-
-fig.update_layout(yaxis_title="State",xaxis_title=indicator.replace("_", " ").title())
-
-st.plotly_chart(
-    fig,
-    use_container_width=True
+fig_bubble = px.scatter(
+    bubble_data,
+    x="diabetes_prevalence",
+    y="hypertension_prevalence",
+    size="obesity_prevalence",
+    color="obesity_prevalence",
+    hover_name="state",
+    size_max=45,
+    color_continuous_scale="Viridis",
+    title="Diabetes vs Hypertension Across States",
+    labels={
+        "diabetes_prevalence": "Mean Diabetes Prevalence (%)",
+        "hypertension_prevalence": "Mean Hypertension Prevalence (%)",
+        "obesity_prevalence": "Mean Obesity Prevalence (%)"
+    }
 )
+
+fig_bubble.update_traces(
+    hovertemplate=
+    "State: %{hovertext}<br>" +
+    "Mean Diabetes Prevalence: %{x:.2f}%<br>" +
+    "Mean Hypertension Prevalence: %{y:.2f}%<br>" +
+    "Mean Obesity Prevalence: %{marker.size:.2f}%<extra></extra>"
+)
+
+st.plotly_chart(fig_bubble, use_container_width=True)
 
 st.divider()
 
@@ -64,18 +180,26 @@ comparison = (
     .reset_index()
 )
 
-fig2 = px.pie(
+fig2 = px.bar(
     comparison,
-    names="region",
-    values=indicator,
-    hole=0.45,
-    title=f"Rural vs Urban — {indicator}"
+    x="region",
+    y=indicator,
+    color="region",
+    text=indicator,
+    title=f"Rural vs Urban — Mean {indicator_name}",
+    labels={
+        "region": "Region",
+        indicator: f"Mean {indicator_name} ({unit})"
+    }
 )
 
-st.plotly_chart(
-    fig2,
-    use_container_width=True
+fig2.update_traces(
+    texttemplate="%{text:.2f}",
+    textposition="outside",
+    hovertemplate="Region: %{x}<br>Mean value: %{y:.2f} " + unit + "<extra></extra>"
 )
+
+st.plotly_chart(fig2, use_container_width=True)
 
 st.divider()
 

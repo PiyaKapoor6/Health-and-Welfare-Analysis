@@ -15,6 +15,15 @@ st.write(
 
 st.divider()
 
+indicator_info = {
+    "literacy_rate": ("Literacy Rate", "%"),
+    "sanitation_access_pct": ("Sanitation Access", "%"),
+    "safe_water_access_pct": ("Safe Water Access", "%"),
+    "doctor_density_per_10k": ("Doctor Density", "doctors per 10,000 people"),
+    "hospital_beds_per_10k": ("Hospital Bed Density", "beds per 10,000 people"),
+    "income_index": ("Income Index", "index score")
+}
+
 district = st.selectbox(
     "Select District",
     sorted(df["district"].unique())
@@ -37,11 +46,11 @@ st.subheader(f"📊 Health Profile of {district}")
 
 profile = pd.DataFrame({
     "Indicator": [
-        "Literacy",
-        "Sanitation",
-        "Safe Water",
-        "Doctor Availability",
-        "Hospital Beds"
+        "Literacy (%)",
+        "Sanitation (%)",
+        "Safe Water (%)",
+        "Doctors per 10,000",
+        "Hospital Beds per 10,000"
     ],
     "Value": [
         row["literacy_rate"],
@@ -61,7 +70,25 @@ fig = px.line_polar(
     title=f"{district} Health Profile"
 )
 
+fig.update_traces(
+    mode="lines+markers+text",
+    text=profile["Value"].round(2),
+    textposition="top center",
+    hovertemplate="Indicator: %{theta}<br>Value: %{r:.2f}<extra></extra>"
+)
+
+fig.update_layout(
+    polar=dict(
+        radialaxis=dict(title="Recorded Value (units shown in indicators)")
+    )
+)
+
 st.plotly_chart(fig, use_container_width=True)
+
+st.caption(
+    "The profile combines percentage-based indicators and healthcare "
+    "density values. Each indicator displays its respective unit."
+)
 
 st.divider()
 
@@ -69,31 +96,45 @@ st.subheader("🏆 Punjab District Comparison")
 
 indicator = st.selectbox(
     "Select Indicator",
-    [
-        "literacy_rate",
-        "sanitation_access_pct",
-        "safe_water_access_pct",
-        "doctor_density_per_10k",
-        "hospital_beds_per_10k",
-        "income_index"
-    ]
+    list(indicator_info.keys()),
+    format_func=lambda x: indicator_info[x][0]
 )
+
+indicator_name, unit = indicator_info[indicator]
 
 districts = (
     df.groupby("district")[indicator]
     .mean()
     .reset_index()
-    .sort_values(indicator, ascending=False)
+    .dropna()
+    .sort_values(indicator, ascending=True)
 )
 
 fig2 = px.bar(
     districts,
-    x="district",
-    y=indicator,
-    title=f"Punjab Districts — {indicator}"
+    x=indicator,
+    y="district",
+    orientation="h",
+    text=indicator,
+    title=f"Punjab Districts — Mean {indicator_name}"
 )
 
-fig2.update_layout(xaxis_tickangle=-45)
+fig2.update_traces(
+    texttemplate="%{text:.2f}",
+    textposition="outside",
+    hovertemplate=
+    "District: %{y}<br>" +
+    f"Mean {indicator_name}: " +
+    "%{x:.2f} " + unit +
+    "<extra></extra>"
+)
+
+fig2.update_layout(
+    xaxis_title=f"Mean {indicator_name} ({unit})",
+    yaxis_title="District",
+    uniformtext_minsize=8,
+    uniformtext_mode="hide"
+)
 
 st.plotly_chart(fig2, use_container_width=True)
 
@@ -101,16 +142,48 @@ st.divider()
 
 st.subheader("⚖️ Rural vs Urban")
 
+comparison_columns = [
+    "literacy_rate",
+    "sanitation_access_pct",
+    "safe_water_access_pct"
+]
+
+comparison = data.melt(
+    id_vars="region",
+    value_vars=comparison_columns,
+    var_name="Indicator",
+    value_name="Value"
+)
+
+comparison["Indicator"] = comparison["Indicator"].map({
+    "literacy_rate": "Literacy Rate (%)",
+    "sanitation_access_pct": "Sanitation Access (%)",
+    "safe_water_access_pct": "Safe Water Access (%)"
+})
+
 fig3 = px.bar(
-    data,
+    comparison,
     x="region",
-    y=[
-        "literacy_rate",
-        "sanitation_access_pct",
-        "safe_water_access_pct"
-    ],
+    y="Value",
+    color="Indicator",
     barmode="group",
-    title=f"{district} — Rural vs Urban"
+    text="Value",
+    title=f"{district} — Rural vs Urban Comparison"
+)
+
+fig3.update_traces(
+    texttemplate="%{text:.2f}",
+    textposition="outside",
+    hovertemplate=
+    "Region: %{x}<br>" +
+    "Indicator: %{fullData.name}<br>" +
+    "Value: %{y:.2f}%<extra></extra>"
+)
+
+fig3.update_layout(
+    xaxis_title="Region",
+    yaxis_title="Recorded Value (%)",
+    legend_title="Health Indicators"
 )
 
 st.plotly_chart(fig3, use_container_width=True)
